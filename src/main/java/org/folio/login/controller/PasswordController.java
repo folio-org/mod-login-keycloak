@@ -8,7 +8,7 @@ import org.folio.login.domain.dto.PasswordCreateAction;
 import org.folio.login.domain.dto.PasswordResetAction;
 import org.folio.login.domain.dto.ResponseCreateAction;
 import org.folio.login.domain.dto.ResponseResetAction;
-import org.folio.login.domain.dto.ValidPasswordResponse;
+import org.folio.login.domain.dto.ValidPassword;
 import org.folio.login.rest.resource.PasswordApi;
 import org.folio.login.service.PasswordService;
 import org.springframework.http.ResponseEntity;
@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class PasswordController implements PasswordApi {
 
-  private static final ValidPasswordResponse VALID_PASSWORD_RESPONSE = new ValidPasswordResponse().result("valid");
+  private static final ValidPassword VALID_PASSWORD_RESPONSE = new ValidPassword().result("valid");
 
   private final PasswordService passwordService;
 
@@ -45,10 +45,10 @@ public class PasswordController implements PasswordApi {
    * following reasons: Keycloak has its own password validation mechanism.
    *
    * @param password  (required)
-   * @return {@link ValidPasswordResponse} is password valid
+   * @return {@link ValidPassword} is password valid
    */
   @Override
-  public ResponseEntity<ValidPasswordResponse> validatePasswordRepeatability(Password password) {
+  public ResponseEntity<ValidPassword> validatePasswordRepeatability(Password password) {
     return ResponseEntity.ok(VALID_PASSWORD_RESPONSE);
   }
 }
