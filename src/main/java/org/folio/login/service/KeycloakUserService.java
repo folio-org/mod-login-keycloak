@@ -32,18 +32,7 @@ public class KeycloakUserService {
       .orElseThrow(() -> new NotFoundException("Keycloak user doesn't exist with the given 'username': " + username));
   }
 
-  /**
-   * Finds the Keycloak user (including username) by the FOLIO {@code user_id} attribute.
-   *
-   * @param userId      - FOLIO user id, as carried in the access token's {@code user_id} claim
-   * @param adminToken  - Keycloak admin bearer token
-   * @return the matching {@link KeycloakUser}
-   */
-  public KeycloakUser findKeycloakUserByUserId(String userId, String adminToken) {
-    return findKeycloakUserWithUserIdAttr(userId, adminToken);
-  }
-
-  private KeycloakUser findKeycloakUserWithUserIdAttr(String userId, String adminToken) {
+  public KeycloakUser findKeycloakUserWithUserIdAttr(String userId, String adminToken) {
     var query = USER_ID_ATTR + ":" + userId;
     var found = client.findUsersWithAttrs(adminToken, context.getTenantId(), query, true);
     if (isEmpty(found)) {

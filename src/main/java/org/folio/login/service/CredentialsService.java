@@ -38,12 +38,6 @@ public class CredentialsService {
   /**
    * Changes the authenticated caller's own password.
    *
-   * <p>The target user is always the caller identified by the access token — {@code updateCredentials}'
-   * {@code userId}/{@code username}, if present, are only validated against that identity (see
-   * {@link KeycloakService#updateCredentials}), never used to pick a different target. This closes a
-   * previous flaw where an unauthenticated request could change any user's password by supplying their
-   * username, without proving knowledge of the current password.</p>
-   *
    * @param updateCredentials - update credentials
    * @param userAgent         - user-agent header value
    * @param forwardedFor      - x-forwarded-for header value

@@ -220,7 +220,7 @@ class KeycloakServiceTest {
     var authenticatedKeycloakUser = keycloakUserWithUsername(USERNAME);
     when(folioExecutionContext.getTenantId()).thenReturn(TENANT);
     when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
-    when(userService.findKeycloakUserByUserId(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
+    when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
     when(userService.findKeycloakUserIdByUserId(USER_ID, BEARER_TOKEN)).thenReturn(TestConstants.KEYCLOAK_USER_ID);
     stubVerifyCurrentPassword(authenticatedKeycloakUser, PASSWORD, true);
 
@@ -246,7 +246,7 @@ class KeycloakServiceTest {
     var authenticatedKeycloakUser = keycloakUserWithUsername(USERNAME);
 
     when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
-    when(userService.findKeycloakUserByUserId(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
+    when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
 
     assertThatThrownBy(() -> keycloakService.updateCredentials(null, null, updateCredentials, USER_ID))
       .isInstanceOf(RequestValidationException.class);
@@ -260,7 +260,7 @@ class KeycloakServiceTest {
 
     when(folioExecutionContext.getTenantId()).thenReturn(TENANT);
     when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
-    when(userService.findKeycloakUserByUserId(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
+    when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
     stubVerifyCurrentPassword(authenticatedKeycloakUser, PASSWORD, false);
 
     // Reproduces the fix: an anonymous/forged "current password" must never change the password.
@@ -277,7 +277,7 @@ class KeycloakServiceTest {
     var authenticatedKeycloakUser = keycloakUserWithUsername(USERNAME);
 
     when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
-    when(userService.findKeycloakUserByUserId(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
+    when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
 
     assertThatThrownBy(() -> keycloakService.updateCredentials(null, null, updateCredentials, USER_ID))
       .isInstanceOf(RequestValidationException.class);

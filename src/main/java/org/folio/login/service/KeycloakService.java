@@ -115,14 +115,6 @@ public class KeycloakService {
   /**
    * Changes the authenticated caller's own password.
    *
-   * <p>The target user is always the one identified by {@code authenticatedUserId}, which the caller derives
-   * from the caller's own verified access token — never from client-supplied input. A {@code userId} or
-   * {@code username} present in {@code updateCredentials} is only cross-checked against that identity,
-   * never used to select a different target. The supplied {@code password} must match the user's current
-   * Keycloak password (verified via a password-grant request) before the new password is applied; this
-   * both proves possession of the old password and ensures a stolen/forged client-supplied value can
-   * never be used to take over another account.</p>
-   *
    * @param userAgent            - user-agent header value, forwarded to Keycloak for the verification login
    * @param forwardedFor         - x-forwarded-for header value, forwarded to Keycloak for the verification login
    * @param updateCredentials    - requested credentials update
@@ -136,7 +128,7 @@ public class KeycloakService {
     KeycloakUser keycloakUser;
     try {
       var adminToken = adminTokenService.getAdminToken(null, null);
-      keycloakUser = keycloakUserService.findKeycloakUserByUserId(authenticatedUserId, adminToken);
+      keycloakUser = keycloakUserService.findKeycloakUserWithUserIdAttr(authenticatedUserId, adminToken);
     } catch (RestClientException cause) {
       throw new ServiceException(message, cause);
     }
