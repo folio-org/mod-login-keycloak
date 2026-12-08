@@ -58,12 +58,10 @@ class CredentialsServiceTest {
     var forwardedFor = "forwarded-for-test";
 
     when(folioExecutionContext.getUserId()).thenReturn(USER_UUID);
-    doNothing().when(usersKeycloakClient).createAuthUserInfo(USER_ID);
     doNothing().when(keycloakService).updateCredentials(userAgent, forwardedFor, updateCredentials, USER_ID);
 
     credentialsService.updateCredentials(updateCredentials, userAgent, forwardedFor);
 
-    verify(usersKeycloakClient).createAuthUserInfo(USER_ID);
     verify(keycloakService).updateCredentials(userAgent, forwardedFor, updateCredentials, USER_ID);
   }
 
@@ -74,14 +72,12 @@ class CredentialsServiceTest {
     var updateCredentials = updateCredentials().userId(null);
 
     when(folioExecutionContext.getUserId()).thenReturn(USER_UUID);
-    doNothing().when(usersKeycloakClient).createAuthUserInfo(USER_ID);
     doNothing().when(keycloakService).updateCredentials(userAgent, forwardedFor, updateCredentials, USER_ID);
 
     // The target user is always derived from the authenticated caller's own access token (USER_UUID),
     // never resolved from a client-supplied value, even when the body carries no userId at all.
     assertDoesNotThrow(() -> credentialsService.updateCredentials(updateCredentials, userAgent, forwardedFor));
 
-    verify(usersKeycloakClient).createAuthUserInfo(USER_ID);
     verify(keycloakService).updateCredentials(userAgent, forwardedFor, updateCredentials, USER_ID);
   }
 

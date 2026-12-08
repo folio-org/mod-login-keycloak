@@ -45,7 +45,6 @@ public class CredentialsService {
   public void updateCredentials(UpdateCredentials updateCredentials, String userAgent, String forwardedFor) {
     var authenticatedUserId = requireAuthenticatedUserId();
 
-    usersKeycloakClient.createAuthUserInfo(authenticatedUserId);
     keycloakService.updateCredentials(userAgent, forwardedFor, updateCredentials, authenticatedUserId);
     log.info("Password changed [actorUserId: {}, targetUserId: {}]", authenticatedUserId, authenticatedUserId);
   }

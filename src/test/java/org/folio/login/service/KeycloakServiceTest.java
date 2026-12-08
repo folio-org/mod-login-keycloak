@@ -263,13 +263,13 @@ class KeycloakServiceTest {
     // Keycloak always stores/returns usernames lowercased, regardless of how they were created,
     // so a body username differing only in case from the authenticated user's must still match.
     var authenticatedKeycloakUser = keycloakUserWithUsername(USERNAME);
-    var updateCredentials = updateCredentials().username(USERNAME.toUpperCase());
     when(folioExecutionContext.getTenantId()).thenReturn(TENANT);
     when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
     when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
     when(userService.findKeycloakUserIdByUserId(USER_ID, BEARER_TOKEN)).thenReturn(TestConstants.KEYCLOAK_USER_ID);
     stubVerifyCurrentPassword(authenticatedKeycloakUser, PASSWORD, true);
 
+    var updateCredentials = updateCredentials().username(USERNAME.toUpperCase());
     keycloakService.updateCredentials(null, null, updateCredentials, USER_ID);
 
     verify(keycloakClient).updateCredentials(REALM, TestConstants.KEYCLOAK_USER_ID, updatePassword(), BEARER_TOKEN);
