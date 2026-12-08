@@ -42,14 +42,14 @@ class LogEventsIT extends BaseIntegrationTest {
   @MethodSource("logEventsProvider")
   @DisplayName("testLogEvents_parametrized")
   @WireMockStub(scripts = {"/wiremock/stubs/users-kc/create-kc-user.json"})
-  void testLogEvents_loginEvent(Runnable eventTrigger, LogEventType expectedEventType) {
+  void testLogEvents_loginEvent(Runnable eventTrigger, LogEventType expectedEventType, int expectedTotalRecords) {
     eventTrigger.run();
 
     var logEvents = getUserEvents(1, 100);
 
     assertNotNull(logEvents);
-    assertEquals(1, logEvents.getTotalRecords());
-    assertEquals(1, logEvents.getLoggingEvent().size());
+    assertEquals(expectedTotalRecords, logEvents.getTotalRecords());
+    assertEquals(expectedTotalRecords, logEvents.getLoggingEvent().size());
 
     var actualEvent = logEvents.getLoggingEvent().get(0);
     assertEquals(USER_ID, actualEvent.getUserId());
@@ -67,12 +67,14 @@ class LogEventsIT extends BaseIntegrationTest {
     var logEvents = getUserEvents(1, 100);
 
     assertNotNull(logEvents);
-    assertEquals(3, logEvents.getTotalRecords());
+    // 4, not 3: /authn/update now verifies the current password via a real Keycloak login, which
+    // Keycloak logs as its own LOGIN event alongside the PASSWORD_RESET event.
+    assertEquals(4, logEvents.getTotalRecords());
 
-    assertThat(logEvents.getLoggingEvent()).hasSize(3)
+    assertThat(logEvents.getLoggingEvent()).hasSize(4)
       .allMatch(event -> USER_ID.equals(event.getUserId()) && TENANT.equals(event.getTenant()))
       .map(LogEvent::getEventType)
-      .containsExactly(FAILED_LOGIN_ATTEMPT, PASSWORD_RESET, SUCCESSFUL_LOGIN_ATTEMPT);
+      .containsExactly(FAILED_LOGIN_ATTEMPT, PASSWORD_RESET, SUCCESSFUL_LOGIN_ATTEMPT, SUCCESSFUL_LOGIN_ATTEMPT);
   }
 
   @Test
@@ -139,9 +141,11 @@ class LogEventsIT extends BaseIntegrationTest {
 
   private static Stream<Arguments> logEventsProvider() {
     return Stream.of(
-      Arguments.arguments((Runnable) LogEventsIT::callLoginEndpoint, SUCCESSFUL_LOGIN_ATTEMPT),
-      Arguments.arguments((Runnable) LogEventsIT::callCredentialsUpdateEndpoint, PASSWORD_RESET),
-      Arguments.arguments((Runnable) LogEventsIT::callLoginEndpointWithInvalidCreds, FAILED_LOGIN_ATTEMPT)
+      Arguments.arguments((Runnable) LogEventsIT::callLoginEndpoint, SUCCESSFUL_LOGIN_ATTEMPT, 1),
+      // 2, not 1: /authn/update verifies the current password via a real Keycloak login first, which
+      // produces its own LOGIN event in addition to the PASSWORD_RESET event.
+      Arguments.arguments((Runnable) LogEventsIT::callCredentialsUpdateEndpoint, PASSWORD_RESET, 2),
+      Arguments.arguments((Runnable) LogEventsIT::callLoginEndpointWithInvalidCreds, FAILED_LOGIN_ATTEMPT, 1)
     );
   }
 
