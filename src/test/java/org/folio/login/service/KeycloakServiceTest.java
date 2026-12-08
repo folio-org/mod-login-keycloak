@@ -217,7 +217,6 @@ class KeycloakServiceTest {
 
   @Test
   void updateCredentials_positive() {
-    var updateCredentials = updateCredentials();
     var authenticatedKeycloakUser = keycloakUserWithUsername(USERNAME);
     when(folioExecutionContext.getTenantId()).thenReturn(TENANT);
     when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
@@ -225,6 +224,7 @@ class KeycloakServiceTest {
     when(userService.findKeycloakUserIdByUserId(USER_ID, BEARER_TOKEN)).thenReturn(TestConstants.KEYCLOAK_USER_ID);
     stubVerifyCurrentPassword(authenticatedKeycloakUser, PASSWORD, true);
 
+    var updateCredentials = updateCredentials();
     keycloakService.updateCredentials(null, null, updateCredentials, USER_ID);
 
     verify(keycloakClient).updateCredentials(REALM, TestConstants.KEYCLOAK_USER_ID, updatePassword(), BEARER_TOKEN);
@@ -245,7 +245,6 @@ class KeycloakServiceTest {
     var updateCredentials = updateCredentials().username("someone-else");
     var authenticatedKeycloakUser = keycloakUserWithUsername(USERNAME);
 
-    when(folioExecutionContext.getTenantId()).thenReturn(TENANT);
     when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
     when(userService.findKeycloakUserByUserId(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
 
@@ -257,7 +256,6 @@ class KeycloakServiceTest {
 
   @Test
   void updateCredentials_negative_wrongCurrentPassword() {
-    var updateCredentials = updateCredentials();
     var authenticatedKeycloakUser = keycloakUserWithUsername(USERNAME);
 
     when(folioExecutionContext.getTenantId()).thenReturn(TENANT);
@@ -266,6 +264,7 @@ class KeycloakServiceTest {
     stubVerifyCurrentPassword(authenticatedKeycloakUser, PASSWORD, false);
 
     // Reproduces the fix: an anonymous/forged "current password" must never change the password.
+    var updateCredentials = updateCredentials();
     assertThatThrownBy(() -> keycloakService.updateCredentials(null, null, updateCredentials, USER_ID))
       .isInstanceOf(UnauthorizedException.class);
 
@@ -277,7 +276,6 @@ class KeycloakServiceTest {
     var updateCredentials = updateCredentials().password("");
     var authenticatedKeycloakUser = keycloakUserWithUsername(USERNAME);
 
-    when(folioExecutionContext.getTenantId()).thenReturn(TENANT);
     when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
     when(userService.findKeycloakUserByUserId(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
 
