@@ -228,6 +228,10 @@ class KeycloakServiceTest {
     keycloakService.updateCredentials(null, null, updateCredentials, USER_ID);
 
     verify(keycloakClient).updateCredentials(REALM, TestConstants.KEYCLOAK_USER_ID, updatePassword(), BEARER_TOKEN);
+    // The password-verification login must not leave a lingering session, and must not be reported
+    // as a real logout (no Kafka event).
+    verify(keycloakClient).logout(eq(TENANT), any());
+    verify(logoutEventPublisher, never()).publishLogoutEvent(any());
   }
 
   @Test
@@ -252,6 +256,23 @@ class KeycloakServiceTest {
       .isInstanceOf(RequestValidationException.class);
 
     verify(keycloakClient, never()).updateCredentials(any(), any(), any(), any());
+  }
+
+  @Test
+  void updateCredentials_positive_usernameInBodyDiffersOnlyInCase() {
+    // Keycloak always stores/returns usernames lowercased, regardless of how they were created,
+    // so a body username differing only in case from the authenticated user's must still match.
+    var authenticatedKeycloakUser = keycloakUserWithUsername(USERNAME);
+    var updateCredentials = updateCredentials().username(USERNAME.toUpperCase());
+    when(folioExecutionContext.getTenantId()).thenReturn(TENANT);
+    when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
+    when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
+    when(userService.findKeycloakUserIdByUserId(USER_ID, BEARER_TOKEN)).thenReturn(TestConstants.KEYCLOAK_USER_ID);
+    stubVerifyCurrentPassword(authenticatedKeycloakUser, PASSWORD, true);
+
+    keycloakService.updateCredentials(null, null, updateCredentials, USER_ID);
+
+    verify(keycloakClient).updateCredentials(REALM, TestConstants.KEYCLOAK_USER_ID, updatePassword(), BEARER_TOKEN);
   }
 
   @Test

@@ -63,13 +63,17 @@ public class KeycloakService {
   }
 
   public void logout(String refreshToken) {
+    revokeKeycloakSession(refreshToken);
+    logoutEventPublisher.publishLogoutEvent(refreshToken);
+  }
+
+  private void revokeKeycloakSession(String refreshToken) {
     var realm = realmConfigurationProvider.getRealmConfiguration();
     var form = new LinkedMultiValueMap<String, String>();
     form.add(REFRESH_TOKEN, refreshToken);
     form.add(CLIENT_ID, realm.getClientId());
     form.add(CLIENT_SECRET, realm.getClientSecret());
 
-    logoutEventPublisher.publishLogoutEvent(refreshToken);
     var tenantId = folioExecutionContext.getTenantId();
     keycloakClient.logout(tenantId, form);
   }
@@ -147,7 +151,7 @@ public class KeycloakService {
   }
 
   private static void validateUsernameMatchesAuthenticatedUser(String bodyUsername, String authenticatedUsername) {
-    if (isNotEmpty(bodyUsername) && !bodyUsername.equals(authenticatedUsername)) {
+    if (isNotEmpty(bodyUsername) && !bodyUsername.equalsIgnoreCase(authenticatedUsername)) {
       throw new RequestValidationException(
         "Provided username does not match the authenticated user", "username", bodyUsername);
     }
@@ -162,8 +166,10 @@ public class KeycloakService {
 
     // Reuses the normal login path (password grant) purely to verify the caller actually knows the
     // current password. An invalid password surfaces as UnauthorizedException, same as a failed login.
+    // The session this login creates is destroyed immediately.
     var verificationCredentials = new LoginCredentials(currentPassword).username(username);
-    getUserToken(verificationCredentials, userAgent, forwardedFor);
+    var verificationAuthentication = getUserToken(verificationCredentials, userAgent, forwardedFor);
+    revokeKeycloakSession(verificationAuthentication.getRefreshToken());
   }
 
   public void createAuthCredentials(LoginCredentials loginCredentials) {
