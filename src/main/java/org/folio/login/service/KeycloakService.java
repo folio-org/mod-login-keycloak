@@ -1,5 +1,6 @@
 package org.folio.login.service;
 
+import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 import static org.folio.login.util.JwtUtils.extractTenant;
 import static org.folio.login.util.TokenRequestHelper.prepareCodeRequestBody;
@@ -20,6 +21,7 @@ import org.folio.login.domain.dto.LoginCredentials;
 import org.folio.login.domain.dto.PasswordResetAction;
 import org.folio.login.domain.dto.UpdateCredentials;
 import org.folio.login.domain.model.KeycloakAuthentication;
+import org.folio.login.domain.model.KeycloakUser;
 import org.folio.login.domain.model.PasswordCredential;
 import org.folio.login.domain.model.UserCredentials;
 import org.folio.login.exception.RequestValidationException;
@@ -110,10 +112,66 @@ public class KeycloakService {
     return getToken(userAgent, forwardedFor, requestData, TokenRequestType.AUTHORIZATION_CODE);
   }
 
-  @SuppressWarnings("unused")
-  public void updateCredentials(String userAgent, String forwardedFor, UpdateCredentials updateCredentials) {
-    var userId = updateCredentials.getUserId();
-    changePassword(userId, updateCredentials.getNewPassword(), "Failed to update credentials for a user: " + userId);
+  /**
+   * Changes the authenticated caller's own password.
+   *
+   * <p>The target user is always the one identified by {@code authenticatedUserId}, which the caller derives
+   * from the caller's own verified access token — never from client-supplied input. A {@code userId} or
+   * {@code username} present in {@code updateCredentials} is only cross-checked against that identity,
+   * never used to select a different target. The supplied {@code password} must match the user's current
+   * Keycloak password (verified via a password-grant request) before the new password is applied; this
+   * both proves possession of the old password and ensures a stolen/forged client-supplied value can
+   * never be used to take over another account.</p>
+   *
+   * @param userAgent            - user-agent header value, forwarded to Keycloak for the verification login
+   * @param forwardedFor         - x-forwarded-for header value, forwarded to Keycloak for the verification login
+   * @param updateCredentials    - requested credentials update
+   * @param authenticatedUserId  - FOLIO user id of the authenticated caller, from the access token
+   */
+  public void updateCredentials(String userAgent, String forwardedFor, UpdateCredentials updateCredentials,
+    String authenticatedUserId) {
+    validateUserIdMatchesAuthenticatedUser(updateCredentials.getUserId(), authenticatedUserId);
+
+    var message = "Failed to update credentials for a user: " + authenticatedUserId;
+    KeycloakUser keycloakUser;
+    try {
+      var adminToken = adminTokenService.getAdminToken(null, null);
+      keycloakUser = keycloakUserService.findKeycloakUserByUserId(authenticatedUserId, adminToken);
+    } catch (RestClientException cause) {
+      throw new ServiceException(message, cause);
+    }
+
+    validateUsernameMatchesAuthenticatedUser(updateCredentials.getUsername(), keycloakUser.getUserName());
+    verifyCurrentPassword(keycloakUser.getUserName(), updateCredentials.getPassword(), userAgent, forwardedFor);
+
+    changePassword(authenticatedUserId, updateCredentials.getNewPassword(), message);
+  }
+
+  private static void validateUserIdMatchesAuthenticatedUser(String bodyUserId, String authenticatedUserId) {
+    if (isNotEmpty(bodyUserId) && !bodyUserId.equalsIgnoreCase(authenticatedUserId)) {
+      throw new RequestValidationException(
+        "Provided userId does not match the authenticated user", "userId", bodyUserId);
+    }
+  }
+
+  private static void validateUsernameMatchesAuthenticatedUser(String bodyUsername, String authenticatedUsername) {
+    if (isNotEmpty(bodyUsername) && !bodyUsername.equals(authenticatedUsername)) {
+      throw new RequestValidationException(
+        "Provided username does not match the authenticated user", "username", bodyUsername);
+    }
+  }
+
+  private void verifyCurrentPassword(String username, String currentPassword, String userAgent,
+    String forwardedFor) {
+    if (isEmpty(currentPassword)) {
+      throw new RequestValidationException("Current password is required to change credentials",
+        "password", null);
+    }
+
+    // Reuses the normal login path (password grant) purely to verify the caller actually knows the
+    // current password. An invalid password surfaces as UnauthorizedException, same as a failed login.
+    var verificationCredentials = new LoginCredentials(currentPassword).username(username);
+    getUserToken(verificationCredentials, userAgent, forwardedFor);
   }
 
   public void createAuthCredentials(LoginCredentials loginCredentials) {

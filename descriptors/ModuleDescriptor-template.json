@@ -96,8 +96,8 @@
         {
           "methods": [ "POST" ],
           "pathPattern" : "/authn/update",
-          "permissionsRequired" : [ ],
-          "modulePermissions" : [ "users.collection.get", "configuration.entries.collection.get" ]
+          "permissionsRequired" : [ "*" ],
+          "modulePermissions" : [ "configuration.entries.collection.get" ]
         },
         {
           "methods": [ "POST" ],
