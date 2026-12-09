@@ -159,14 +159,23 @@ public class KeycloakService {
     }
 
     // Reuses the normal login path (password grant) purely to verify the caller actually knows the
-    // current password. An invalid password surfaces as UnauthorizedException, same as a failed login.
-    // The session this login creates is destroyed immediately.
-    var verificationCredentials = new LoginCredentials(currentPassword).username(username);
-    var verificationAuthentication = getUserToken(verificationCredentials, userAgent, forwardedFor);
+    // current password. The session this login creates is destroyed immediately.
+    var verificationAuthentication = loginForPasswordVerification(username, currentPassword, userAgent,
+      forwardedFor);
     try {
       revokeKeycloakSession(verificationAuthentication.getRefreshToken());
     } catch (RestClientException cause) {
       log.warn("Failed to revoke password-verification session for username: {}", username, cause);
+    }
+  }
+
+  private KeycloakAuthentication loginForPasswordVerification(String username, String currentPassword,
+    String userAgent, String forwardedFor) {
+    var verificationCredentials = new LoginCredentials(currentPassword).username(username);
+    try {
+      return getUserToken(verificationCredentials, userAgent, forwardedFor);
+    } catch (UnauthorizedException cause) {
+      throw new RequestValidationException("Current password is incorrect", GRANT_TYPE_PASSWORD, null);
     }
   }
 

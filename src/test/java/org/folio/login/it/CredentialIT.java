@@ -135,7 +135,7 @@ class CredentialIT extends BaseIntegrationTest {
     mockMvc.perform(post("/authn/update")
         .content(asJsonString(credentials))
         .headers(okapiHeaders()))
-      .andExpect(status().isUnauthorized());
+      .andExpect(status().isBadRequest());
   }
 
   @Test

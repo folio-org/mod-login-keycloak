@@ -293,10 +293,9 @@ class KeycloakServiceTest {
     when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
     stubVerifyCurrentPassword(authenticatedKeycloakUser, PASSWORD, false);
 
-    // Reproduces the fix: an anonymous/forged "current password" must never change the password.
     var updateCredentials = updateCredentials();
     assertThatThrownBy(() -> keycloakService.updateCredentials(null, null, updateCredentials))
-      .isInstanceOf(UnauthorizedException.class);
+      .isInstanceOf(RequestValidationException.class);
 
     verify(keycloakClient, never()).updateCredentials(any(), any(), any(), any());
   }
