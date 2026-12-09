@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -225,7 +226,7 @@ class KeycloakServiceTest {
     stubVerifyCurrentPassword(authenticatedKeycloakUser, PASSWORD, true);
 
     var updateCredentials = updateCredentials();
-    keycloakService.updateCredentials(null, null, updateCredentials, USER_ID);
+    keycloakService.updateCredentials(null, null, updateCredentials);
 
     verify(keycloakClient).updateCredentials(REALM, TestConstants.KEYCLOAK_USER_ID, updatePassword(), BEARER_TOKEN);
     // The password-verification login must not leave a lingering session, and must not be reported
@@ -235,24 +236,32 @@ class KeycloakServiceTest {
   }
 
   @Test
-  void updateCredentials_negative_userIdInBodyDoesNotMatchAuthenticatedUser() {
-    var updateCredentials = updateCredentials().userId("11111111-1111-4111-1111-111111111111");
+  void updateCredentials_positive_verificationSessionRevokeFails() {
+    // The password was already proven correct by the verification login; a failure to revoke that
+    // session afterward must not block the actual password change.
+    var authenticatedKeycloakUser = keycloakUserWithUsername(USERNAME);
+    when(folioExecutionContext.getTenantId()).thenReturn(TENANT);
+    when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
+    when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
+    when(userService.findKeycloakUserIdByUserId(USER_ID, BEARER_TOKEN)).thenReturn(TestConstants.KEYCLOAK_USER_ID);
+    stubVerifyCurrentPassword(authenticatedKeycloakUser, PASSWORD, true);
+    doThrow(RestClientException.class).when(keycloakClient).logout(eq(TENANT), any());
 
-    assertThatThrownBy(() -> keycloakService.updateCredentials(null, null, updateCredentials, USER_ID))
-      .isInstanceOf(RequestValidationException.class);
+    var updateCredentials = updateCredentials();
+    keycloakService.updateCredentials(null, null, updateCredentials);
 
-    verify(keycloakClient, never()).updateCredentials(any(), any(), any(), any());
+    verify(keycloakClient).updateCredentials(REALM, TestConstants.KEYCLOAK_USER_ID, updatePassword(), BEARER_TOKEN);
   }
 
   @Test
-  void updateCredentials_negative_usernameInBodyDoesNotMatchAuthenticatedUser() {
+  void updateCredentials_negative_usernameInBodyDoesNotMatchUserId() {
     var updateCredentials = updateCredentials().username("someone-else");
-    var authenticatedKeycloakUser = keycloakUserWithUsername(USERNAME);
+    var resolvedKeycloakUser = keycloakUserWithUsername(USERNAME);
 
     when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
-    when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
+    when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(resolvedKeycloakUser);
 
-    assertThatThrownBy(() -> keycloakService.updateCredentials(null, null, updateCredentials, USER_ID))
+    assertThatThrownBy(() -> keycloakService.updateCredentials(null, null, updateCredentials))
       .isInstanceOf(RequestValidationException.class);
 
     verify(keycloakClient, never()).updateCredentials(any(), any(), any(), any());
@@ -270,7 +279,7 @@ class KeycloakServiceTest {
     stubVerifyCurrentPassword(authenticatedKeycloakUser, PASSWORD, true);
 
     var updateCredentials = updateCredentials().username(USERNAME.toUpperCase());
-    keycloakService.updateCredentials(null, null, updateCredentials, USER_ID);
+    keycloakService.updateCredentials(null, null, updateCredentials);
 
     verify(keycloakClient).updateCredentials(REALM, TestConstants.KEYCLOAK_USER_ID, updatePassword(), BEARER_TOKEN);
   }
@@ -286,7 +295,7 @@ class KeycloakServiceTest {
 
     // Reproduces the fix: an anonymous/forged "current password" must never change the password.
     var updateCredentials = updateCredentials();
-    assertThatThrownBy(() -> keycloakService.updateCredentials(null, null, updateCredentials, USER_ID))
+    assertThatThrownBy(() -> keycloakService.updateCredentials(null, null, updateCredentials))
       .isInstanceOf(UnauthorizedException.class);
 
     verify(keycloakClient, never()).updateCredentials(any(), any(), any(), any());
@@ -300,7 +309,7 @@ class KeycloakServiceTest {
     when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
     when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
 
-    assertThatThrownBy(() -> keycloakService.updateCredentials(null, null, updateCredentials, USER_ID))
+    assertThatThrownBy(() -> keycloakService.updateCredentials(null, null, updateCredentials))
       .isInstanceOf(RequestValidationException.class);
 
     verify(keycloakClient, never()).updateCredentials(any(), any(), any(), any());
@@ -345,7 +354,7 @@ class KeycloakServiceTest {
 
     when(adminTokenService.getAdminToken(null, null)).thenThrow(RestClientException.class);
 
-    assertThatThrownBy(() -> keycloakService.updateCredentials(null, null, updateCredentials, USER_ID))
+    assertThatThrownBy(() -> keycloakService.updateCredentials(null, null, updateCredentials))
       .isInstanceOf(ServiceException.class)
       .hasMessage("Failed to update credentials for a user: " + USER_ID);
   }

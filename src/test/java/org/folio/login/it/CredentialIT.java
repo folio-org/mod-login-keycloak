@@ -115,7 +115,10 @@ class CredentialIT extends BaseIntegrationTest {
 
   @Test
   @KeycloakRealms(realms = "/json/keycloak/test-realm.json")
-  @WireMockStub(scripts = {"/wiremock/stubs/users-kc/create-kc-user.json"})
+  @WireMockStub(scripts = {
+    "/wiremock/stubs/users-kc/create-kc-user.json",
+    "/wiremock/stubs/users/find-user-by-query.json"
+  })
   void updateCredentials_positive_noUserIdInBody() throws Exception {
     var credentials = updateCredentials().userId(null);
     mockMvc.perform(post("/authn/update")
@@ -133,17 +136,6 @@ class CredentialIT extends BaseIntegrationTest {
         .content(asJsonString(credentials))
         .headers(okapiHeaders()))
       .andExpect(status().isUnauthorized());
-  }
-
-  @Test
-  @KeycloakRealms(realms = "/json/keycloak/test-realm.json")
-  @WireMockStub(scripts = {"/wiremock/stubs/users-kc/create-kc-user.json"})
-  void updateCredentials_negative_userIdInBodyDoesNotMatchAuthenticatedUser() throws Exception {
-    var credentials = updateCredentials().userId(ADMIN_USER_ID);
-    mockMvc.perform(post("/authn/update")
-        .content(asJsonString(credentials))
-        .headers(okapiHeaders()))
-      .andExpect(status().isBadRequest());
   }
 
   @Test

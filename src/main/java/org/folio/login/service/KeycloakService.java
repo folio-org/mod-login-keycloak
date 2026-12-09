@@ -117,43 +117,37 @@ public class KeycloakService {
   }
 
   /**
-   * Changes the authenticated caller's own password.
+   * Changes a user's password, after proving knowledge of the current password via a real login.
    *
-   * @param userAgent            - user-agent header value, forwarded to Keycloak for the verification login
-   * @param forwardedFor         - x-forwarded-for header value, forwarded to Keycloak for the verification login
-   * @param updateCredentials    - requested credentials update
-   * @param authenticatedUserId  - FOLIO user id of the authenticated caller, from the access token
+   * @param userAgent    - user-agent header value, forwarded to Keycloak for the verification login
+   * @param forwardedFor - x-forwarded-for header value, forwarded to Keycloak for the verification login
+   * @param request      - update credentials request payload; userId is expected to already be populated
    */
-  public void updateCredentials(String userAgent, String forwardedFor, UpdateCredentials updateCredentials,
-    String authenticatedUserId) {
-    validateUserIdMatchesAuthenticatedUser(updateCredentials.getUserId(), authenticatedUserId);
+  public void updateCredentials(String userAgent, String forwardedFor, UpdateCredentials request) {
+    var requestUserId = request.getUserId();
+    var errorMessage = "Failed to update credentials for a user: " + requestUserId;
 
-    var message = "Failed to update credentials for a user: " + authenticatedUserId;
-    KeycloakUser keycloakUser;
+    var keycloakUser = resolveKeycloakUser(requestUserId, errorMessage);
+
+    validateUsernameMatchesResolvedUser(keycloakUser.getUserName(), request.getUsername());
+    verifyCurrentPassword(keycloakUser.getUserName(), request.getPassword(), userAgent, forwardedFor);
+
+    changePassword(requestUserId, request.getNewPassword(), errorMessage);
+  }
+
+  private KeycloakUser resolveKeycloakUser(String userId, String errorMessage) {
     try {
       var adminToken = adminTokenService.getAdminToken(null, null);
-      keycloakUser = keycloakUserService.findKeycloakUserWithUserIdAttr(authenticatedUserId, adminToken);
+      return keycloakUserService.findKeycloakUserWithUserIdAttr(userId, adminToken);
     } catch (RestClientException cause) {
-      throw new ServiceException(message, cause);
-    }
-
-    validateUsernameMatchesAuthenticatedUser(updateCredentials.getUsername(), keycloakUser.getUserName());
-    verifyCurrentPassword(keycloakUser.getUserName(), updateCredentials.getPassword(), userAgent, forwardedFor);
-
-    changePassword(authenticatedUserId, updateCredentials.getNewPassword(), message);
-  }
-
-  private static void validateUserIdMatchesAuthenticatedUser(String bodyUserId, String authenticatedUserId) {
-    if (isNotEmpty(bodyUserId) && !bodyUserId.equalsIgnoreCase(authenticatedUserId)) {
-      throw new RequestValidationException(
-        "Provided userId does not match the authenticated user", "userId", bodyUserId);
+      throw new ServiceException(errorMessage, cause);
     }
   }
 
-  private static void validateUsernameMatchesAuthenticatedUser(String bodyUsername, String authenticatedUsername) {
-    if (isNotEmpty(bodyUsername) && !bodyUsername.equalsIgnoreCase(authenticatedUsername)) {
+  private static void validateUsernameMatchesResolvedUser(String resolvedUsername, String bodyUsername) {
+    if (!bodyUsername.equalsIgnoreCase(resolvedUsername)) {
       throw new RequestValidationException(
-        "Provided username does not match the authenticated user", "username", bodyUsername);
+        "Provided username does not match the provided userId", "username", bodyUsername);
     }
   }
 
@@ -161,7 +155,7 @@ public class KeycloakService {
     String forwardedFor) {
     if (isEmpty(currentPassword)) {
       throw new RequestValidationException("Current password is required to change credentials",
-        "password", null);
+        GRANT_TYPE_PASSWORD, null);
     }
 
     // Reuses the normal login path (password grant) purely to verify the caller actually knows the
@@ -169,7 +163,11 @@ public class KeycloakService {
     // The session this login creates is destroyed immediately.
     var verificationCredentials = new LoginCredentials(currentPassword).username(username);
     var verificationAuthentication = getUserToken(verificationCredentials, userAgent, forwardedFor);
-    revokeKeycloakSession(verificationAuthentication.getRefreshToken());
+    try {
+      revokeKeycloakSession(verificationAuthentication.getRefreshToken());
+    } catch (RestClientException cause) {
+      log.warn("Failed to revoke password-verification session for username: {}", username, cause);
+    }
   }
 
   public void createAuthCredentials(LoginCredentials loginCredentials) {
