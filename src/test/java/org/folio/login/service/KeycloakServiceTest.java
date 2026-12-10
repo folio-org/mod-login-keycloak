@@ -34,6 +34,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -216,9 +218,119 @@ class KeycloakServiceTest {
 
   @Test
   void updateCredentials_positive() {
-    changePassword();
-    keycloakService.updateCredentials(null, null, updateCredentials());
+    var authenticatedKeycloakUser = keycloakUserWithUsername(USERNAME);
+    when(folioExecutionContext.getTenantId()).thenReturn(TENANT);
+    when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
+    when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
+    when(userService.findKeycloakUserIdByUserId(USER_ID, BEARER_TOKEN)).thenReturn(TestConstants.KEYCLOAK_USER_ID);
+    stubVerifyCurrentPassword(authenticatedKeycloakUser, PASSWORD, true);
+
+    var updateCredentials = updateCredentials();
+    keycloakService.updateCredentials(null, null, updateCredentials);
+
     verify(keycloakClient).updateCredentials(REALM, TestConstants.KEYCLOAK_USER_ID, updatePassword(), BEARER_TOKEN);
+    // The password-verification login must not leave a lingering session, and must not be reported
+    // as a real logout (no Kafka event).
+    verify(keycloakClient).logout(eq(TENANT), any());
+    verify(logoutEventPublisher, never()).publishLogoutEvent(any());
+  }
+
+  @Test
+  void updateCredentials_positive_verificationSessionRevokeFails() {
+    // The password was already proven correct by the verification login; a failure to revoke that
+    // session afterward must not block the actual password change.
+    var authenticatedKeycloakUser = keycloakUserWithUsername(USERNAME);
+    when(folioExecutionContext.getTenantId()).thenReturn(TENANT);
+    when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
+    when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
+    when(userService.findKeycloakUserIdByUserId(USER_ID, BEARER_TOKEN)).thenReturn(TestConstants.KEYCLOAK_USER_ID);
+    stubVerifyCurrentPassword(authenticatedKeycloakUser, PASSWORD, true);
+    doThrow(RestClientException.class).when(keycloakClient).logout(eq(TENANT), any());
+
+    var updateCredentials = updateCredentials();
+    keycloakService.updateCredentials(null, null, updateCredentials);
+
+    verify(keycloakClient).updateCredentials(REALM, TestConstants.KEYCLOAK_USER_ID, updatePassword(), BEARER_TOKEN);
+  }
+
+  @Test
+  void updateCredentials_negative_usernameInBodyDoesNotMatchUserId() {
+    var updateCredentials = updateCredentials().username("someone-else");
+    var resolvedKeycloakUser = keycloakUserWithUsername(USERNAME);
+
+    when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
+    when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(resolvedKeycloakUser);
+
+    assertThatThrownBy(() -> keycloakService.updateCredentials(null, null, updateCredentials))
+      .isInstanceOf(RequestValidationException.class);
+
+    verify(keycloakClient, never()).updateCredentials(any(), any(), any(), any());
+  }
+
+  @Test
+  void updateCredentials_positive_usernameInBodyDiffersOnlyInCase() {
+    // Keycloak always stores/returns usernames lowercased, regardless of how they were created,
+    // so a body username differing only in case from the authenticated user's must still match.
+    var authenticatedKeycloakUser = keycloakUserWithUsername(USERNAME);
+    when(folioExecutionContext.getTenantId()).thenReturn(TENANT);
+    when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
+    when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
+    when(userService.findKeycloakUserIdByUserId(USER_ID, BEARER_TOKEN)).thenReturn(TestConstants.KEYCLOAK_USER_ID);
+    stubVerifyCurrentPassword(authenticatedKeycloakUser, PASSWORD, true);
+
+    var updateCredentials = updateCredentials().username(USERNAME.toUpperCase());
+    keycloakService.updateCredentials(null, null, updateCredentials);
+
+    verify(keycloakClient).updateCredentials(REALM, TestConstants.KEYCLOAK_USER_ID, updatePassword(), BEARER_TOKEN);
+  }
+
+  @Test
+  void updateCredentials_negative_wrongCurrentPassword() {
+    var authenticatedKeycloakUser = keycloakUserWithUsername(USERNAME);
+
+    when(folioExecutionContext.getTenantId()).thenReturn(TENANT);
+    when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
+    when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
+    stubVerifyCurrentPassword(authenticatedKeycloakUser, PASSWORD, false);
+
+    var updateCredentials = updateCredentials();
+    assertThatThrownBy(() -> keycloakService.updateCredentials(null, null, updateCredentials))
+      .isInstanceOf(RequestValidationException.class);
+
+    verify(keycloakClient, never()).updateCredentials(any(), any(), any(), any());
+  }
+
+  @Test
+  void updateCredentials_negative_blankCurrentPassword() {
+    var updateCredentials = updateCredentials().password("");
+    var authenticatedKeycloakUser = keycloakUserWithUsername(USERNAME);
+
+    when(adminTokenService.getAdminToken(null, null)).thenReturn(BEARER_TOKEN);
+    when(userService.findKeycloakUserWithUserIdAttr(USER_ID, BEARER_TOKEN)).thenReturn(authenticatedKeycloakUser);
+
+    assertThatThrownBy(() -> keycloakService.updateCredentials(null, null, updateCredentials))
+      .isInstanceOf(RequestValidationException.class);
+
+    verify(keycloakClient, never()).updateCredentials(any(), any(), any(), any());
+  }
+
+  private static KeycloakUser keycloakUserWithUsername(String username) {
+    var keycloakUser = new KeycloakUser();
+    keycloakUser.setId(TestConstants.KEYCLOAK_USER_ID);
+    keycloakUser.setUserName(username);
+    return keycloakUser;
+  }
+
+  private void stubVerifyCurrentPassword(KeycloakUser authenticatedKeycloakUser, String currentPassword,
+    boolean valid) {
+    when(realmConfigurationProvider.getRealmConfiguration()).thenReturn(keycloakRealmConfiguration());
+    var requestData = loginRequest(authenticatedKeycloakUser.getUserName(), currentPassword, CLIENT_ID, CLIENT_SECRET);
+    if (valid) {
+      when(keycloakClient.callTokenEndpoint(TENANT, requestData, null, null)).thenReturn(keycloakAuthentication());
+    } else {
+      when(keycloakClient.callTokenEndpoint(TENANT, requestData, null, null))
+        .thenThrow(HttpClientErrorException.Unauthorized.class);
+    }
   }
 
   void changePassword() {
