@@ -116,10 +116,10 @@ class CredentialIT extends BaseIntegrationTest {
   @Test
   @KeycloakRealms(realms = "/json/keycloak/test-realm.json")
   @WireMockStub(scripts = {
-    "/wiremock/stubs/users/find-user-by-query.json",
-    "/wiremock/stubs/users-kc/create-kc-user.json"
+    "/wiremock/stubs/users-kc/create-kc-user.json",
+    "/wiremock/stubs/users/find-user-by-query.json"
   })
-  void updateCredentials_positive_whenUserFoundByName() throws Exception {
+  void updateCredentials_positive_noUserIdInBody() throws Exception {
     var credentials = updateCredentials().userId(null);
     mockMvc.perform(post("/authn/update")
         .content(asJsonString(credentials))
@@ -129,16 +129,13 @@ class CredentialIT extends BaseIntegrationTest {
 
   @Test
   @KeycloakRealms(realms = "/json/keycloak/test-realm.json")
-  @WireMockStub(scripts = {
-    "/wiremock/stubs/users/find-user-by-query-no-results.json",
-    "/wiremock/stubs/users-kc/create-kc-user.json"
-  })
-  void updateCredentials_negative_userNotFoundByName() throws Exception {
-    var credentials = updateCredentials().userId(null);
+  @WireMockStub(scripts = {"/wiremock/stubs/users-kc/create-kc-user.json"})
+  void updateCredentials_negative_wrongCurrentPassword() throws Exception {
+    var credentials = updateCredentials().password("wrong-current-password");
     mockMvc.perform(post("/authn/update")
         .content(asJsonString(credentials))
         .headers(okapiHeaders()))
-      .andExpectAll(notFoundWithMsg("Failed to find user by name: username = " + credentials.getUsername()));
+      .andExpect(status().isBadRequest());
   }
 
   @Test

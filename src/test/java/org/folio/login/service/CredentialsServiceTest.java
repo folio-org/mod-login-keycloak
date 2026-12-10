@@ -1,6 +1,7 @@
 package org.folio.login.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.folio.login.support.TestConstants.USERNAME;
 import static org.folio.login.support.TestConstants.USER_ID;
 import static org.folio.login.support.TestValues.loginCredentials;
@@ -8,14 +9,20 @@ import static org.folio.login.support.TestValues.updateCredentials;
 import static org.folio.login.support.TestValues.user;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import org.folio.login.domain.dto.CredentialsExistence;
+import org.folio.login.exception.UnauthorizedException;
 import org.folio.login.integration.users.UserService;
 import org.folio.login.integration.users.UsersKeycloakClient;
+import org.folio.spring.FolioExecutionContext;
 import org.folio.test.types.UnitTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -24,9 +31,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class CredentialsServiceTest {
 
+  private static final String TOKEN = "access-token";
+
   @Mock private KeycloakService keycloakService;
   @Mock private UsersKeycloakClient usersKeycloakClient;
   @Mock private UserService userService;
+  @Mock private FolioExecutionContext folioExecutionContext;
   @InjectMocks private CredentialsService credentialsService;
 
   @Test
@@ -50,6 +60,7 @@ class CredentialsServiceTest {
     var userAgent = "user-agent-test";
     var forwardedFor = "forwarded-for-test";
 
+    when(folioExecutionContext.getToken()).thenReturn(TOKEN);
     doNothing().when(usersKeycloakClient).createAuthUserInfo(updateCredentials.getUserId());
     doNothing().when(keycloakService).updateCredentials(userAgent, forwardedFor, updateCredentials);
 
@@ -64,6 +75,7 @@ class CredentialsServiceTest {
     var userAgent = "user-agent-test";
     var forwardedFor = "forwarded-for-test";
 
+    when(folioExecutionContext.getToken()).thenReturn(TOKEN);
     when(userService.getUserByUsername(USERNAME)).thenReturn(user());
     doNothing().when(usersKeycloakClient).createAuthUserInfo(USER_ID);
     doNothing().when(keycloakService).updateCredentials(userAgent, forwardedFor, updateCredentials());
@@ -72,6 +84,20 @@ class CredentialsServiceTest {
 
     verify(usersKeycloakClient).createAuthUserInfo(USER_ID);
     verify(keycloakService).updateCredentials(userAgent, forwardedFor, updateCredentials());
+  }
+
+  @ParameterizedTest
+  @NullAndEmptySource
+  @ValueSource(strings = {" "})
+  void updateCredentials_negative_missingToken(String token) {
+    var updateCredentials = updateCredentials();
+    when(folioExecutionContext.getToken()).thenReturn(token);
+
+    assertThatThrownBy(() -> credentialsService.updateCredentials(updateCredentials, "user-agent", "forwarded-for"))
+      .isInstanceOf(UnauthorizedException.class)
+      .hasMessage("Access token is required to update credentials");
+
+    verifyNoInteractions(userService, usersKeycloakClient, keycloakService);
   }
 
   @Test
