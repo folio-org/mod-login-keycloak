@@ -1,6 +1,7 @@
 package org.folio.login.support.base;
 
 import static org.folio.login.support.TestConstants.TENANT;
+import static org.folio.login.support.TestConstants.USER_ID;
 import static org.folio.login.support.TestUtils.cleanUpCaches;
 import static org.folio.test.TestConstants.OKAPI_AUTH_TOKEN;
 import static org.folio.test.TestUtils.asJsonString;
@@ -77,6 +78,7 @@ public abstract class BaseIntegrationTest extends BaseBackendIntegrationTest {
     headers.add(XOkapiHeaders.URL, wmAdminClient.getWireMockUrl());
     headers.add(XOkapiHeaders.TOKEN, OKAPI_AUTH_TOKEN);
     headers.add(XOkapiHeaders.TENANT, TENANT);
+    headers.add(XOkapiHeaders.USER_ID, USER_ID);
     return headers;
   }
 

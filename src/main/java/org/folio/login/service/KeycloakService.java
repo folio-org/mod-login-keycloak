@@ -1,5 +1,6 @@
 package org.folio.login.service;
 
+import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 import static org.folio.login.util.JwtUtils.extractTenant;
 import static org.folio.login.util.TokenRequestHelper.prepareCodeRequestBody;
@@ -20,6 +21,7 @@ import org.folio.login.domain.dto.LoginCredentials;
 import org.folio.login.domain.dto.PasswordResetAction;
 import org.folio.login.domain.dto.UpdateCredentials;
 import org.folio.login.domain.model.KeycloakAuthentication;
+import org.folio.login.domain.model.KeycloakUser;
 import org.folio.login.domain.model.PasswordCredential;
 import org.folio.login.domain.model.UserCredentials;
 import org.folio.login.exception.RequestValidationException;
@@ -61,15 +63,22 @@ public class KeycloakService {
   }
 
   public void logout(String refreshToken) {
+    var form = prepareRevokeSessionForm(refreshToken);
+    logoutEventPublisher.publishLogoutEvent(refreshToken);
+    keycloakClient.logout(folioExecutionContext.getTenantId(), form);
+  }
+
+  private void revokeKeycloakSession(String refreshToken) {
+    keycloakClient.logout(folioExecutionContext.getTenantId(), prepareRevokeSessionForm(refreshToken));
+  }
+
+  private LinkedMultiValueMap<String, String> prepareRevokeSessionForm(String refreshToken) {
     var realm = realmConfigurationProvider.getRealmConfiguration();
     var form = new LinkedMultiValueMap<String, String>();
     form.add(REFRESH_TOKEN, refreshToken);
     form.add(CLIENT_ID, realm.getClientId());
     form.add(CLIENT_SECRET, realm.getClientSecret());
-
-    logoutEventPublisher.publishLogoutEvent(refreshToken);
-    var tenantId = folioExecutionContext.getTenantId();
-    keycloakClient.logout(tenantId, form);
+    return form;
   }
 
   public void logoutAll() {
@@ -110,10 +119,67 @@ public class KeycloakService {
     return getToken(userAgent, forwardedFor, requestData, TokenRequestType.AUTHORIZATION_CODE);
   }
 
-  @SuppressWarnings("unused")
-  public void updateCredentials(String userAgent, String forwardedFor, UpdateCredentials updateCredentials) {
-    var userId = updateCredentials.getUserId();
-    changePassword(userId, updateCredentials.getNewPassword(), "Failed to update credentials for a user: " + userId);
+  /**
+   * Changes a user's password, after proving knowledge of the current password via a real login.
+   *
+   * @param userAgent    - user-agent header value, forwarded to Keycloak for the verification login
+   * @param forwardedFor - x-forwarded-for header value, forwarded to Keycloak for the verification login
+   * @param request      - update credentials request payload; userId is expected to already be populated
+   */
+  public void updateCredentials(String userAgent, String forwardedFor, UpdateCredentials request) {
+    var requestUserId = request.getUserId();
+    var errorMessage = "Failed to update credentials for a user: " + requestUserId;
+
+    var keycloakUser = resolveKeycloakUser(requestUserId, errorMessage);
+
+    validateUsernameMatchesResolvedUser(keycloakUser.getUserName(), request.getUsername());
+    verifyCurrentPassword(keycloakUser.getUserName(), request.getPassword(), userAgent, forwardedFor);
+
+    changePassword(requestUserId, request.getNewPassword(), errorMessage);
+  }
+
+  private KeycloakUser resolveKeycloakUser(String userId, String errorMessage) {
+    try {
+      var adminToken = adminTokenService.getAdminToken(null, null);
+      return keycloakUserService.findKeycloakUserWithUserIdAttr(userId, adminToken);
+    } catch (RestClientException cause) {
+      throw new ServiceException(errorMessage, cause);
+    }
+  }
+
+  private static void validateUsernameMatchesResolvedUser(String resolvedUsername, String bodyUsername) {
+    if (!bodyUsername.equalsIgnoreCase(resolvedUsername)) {
+      throw new RequestValidationException(
+        "Provided username does not match the provided userId", "username", bodyUsername);
+    }
+  }
+
+  private void verifyCurrentPassword(String username, String currentPassword, String userAgent,
+    String forwardedFor) {
+    if (isEmpty(currentPassword)) {
+      throw new RequestValidationException("Current password is required to change credentials",
+        GRANT_TYPE_PASSWORD, null);
+    }
+
+    // Reuses the normal login path (password grant) purely to verify the caller actually knows the
+    // current password. The session this login creates is destroyed immediately.
+    var verificationAuthentication = loginForPasswordVerification(username, currentPassword, userAgent,
+      forwardedFor);
+    try {
+      revokeKeycloakSession(verificationAuthentication.getRefreshToken());
+    } catch (RestClientException cause) {
+      log.warn("Failed to revoke password-verification session for username: {}", username, cause);
+    }
+  }
+
+  private KeycloakAuthentication loginForPasswordVerification(String username, String currentPassword,
+    String userAgent, String forwardedFor) {
+    var verificationCredentials = new LoginCredentials(currentPassword).username(username);
+    try {
+      return getUserToken(verificationCredentials, userAgent, forwardedFor);
+    } catch (UnauthorizedException cause) {
+      throw new RequestValidationException("Current password is incorrect", GRANT_TYPE_PASSWORD, null);
+    }
   }
 
   public void createAuthCredentials(LoginCredentials loginCredentials) {
