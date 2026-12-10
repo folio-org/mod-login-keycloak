@@ -63,19 +63,22 @@ public class KeycloakService {
   }
 
   public void logout(String refreshToken) {
-    revokeKeycloakSession(refreshToken);
+    var form = prepareRevokeSessionForm(refreshToken);
     logoutEventPublisher.publishLogoutEvent(refreshToken);
+    keycloakClient.logout(folioExecutionContext.getTenantId(), form);
   }
 
   private void revokeKeycloakSession(String refreshToken) {
+    keycloakClient.logout(folioExecutionContext.getTenantId(), prepareRevokeSessionForm(refreshToken));
+  }
+
+  private LinkedMultiValueMap<String, String> prepareRevokeSessionForm(String refreshToken) {
     var realm = realmConfigurationProvider.getRealmConfiguration();
     var form = new LinkedMultiValueMap<String, String>();
     form.add(REFRESH_TOKEN, refreshToken);
     form.add(CLIENT_ID, realm.getClientId());
     form.add(CLIENT_SECRET, realm.getClientSecret());
-
-    var tenantId = folioExecutionContext.getTenantId();
-    keycloakClient.logout(tenantId, form);
+    return form;
   }
 
   public void logoutAll() {
