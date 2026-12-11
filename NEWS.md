@@ -1,4 +1,4 @@
-## Version `v3.0.6` (IN PROGRESS)
+## Version `v3.0.6` (11.12.2026)
 * Fix - Insufficient checks before password reset (MODLOGINKC-88)
 
 ## Version `v3.0.5` (28.05.2026)
