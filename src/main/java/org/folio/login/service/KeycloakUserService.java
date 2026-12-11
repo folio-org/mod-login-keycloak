@@ -32,7 +32,7 @@ public class KeycloakUserService {
       .orElseThrow(() -> new NotFoundException("Keycloak user doesn't exist with the given 'username': " + username));
   }
 
-  private KeycloakUser findKeycloakUserWithUserIdAttr(String userId, String adminToken) {
+  public KeycloakUser findKeycloakUserWithUserIdAttr(String userId, String adminToken) {
     var query = USER_ID_ATTR + ":" + userId;
     var found = client.findUsersWithAttrs(adminToken, context.getTenantId(), query, true);
     if (isEmpty(found)) {

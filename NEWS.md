@@ -1,3 +1,6 @@
+## Version `v3.0.6` (IN PROGRESS)
+* Fix - Insufficient checks before password reset (MODLOGINKC-88)
+
 ## Version `v3.0.5` (28.05.2026)
 * Preserve 401 Unauthorized for invalid login attempts after upgrading to 26.6.2 (MODLOGINKC-71)
 
