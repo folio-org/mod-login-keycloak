@@ -1,3 +1,6 @@
+## Version `v4.0.5` (IN PROGRESS)
+* Fix - Insufficient checks before password reset (MODLOGINKC-88)
+
 ## Version `v4.0.4` (20.10.2026)
 * Trillium CSP#1 - Upgrade to SpringBoot 4.1 ([MODLOGINKC-86](https://folio-org.atlassian.net/browse/MODLOGINKC-86))
 
